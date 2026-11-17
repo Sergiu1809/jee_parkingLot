@@ -1,7 +1,6 @@
 package com.parking.parkinglot.ejb;
 
 import com.parking.parkinglot.common.CarDto;
-import com.parking.parkinglot.common.UserDto;
 import com.parking.parkinglot.entities.Car;
 import com.parking.parkinglot.entities.User;
 import jakarta.ejb.EJBException;
@@ -9,6 +8,7 @@ import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
+import java.util.Collection;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,34 +45,54 @@ public class CarsBean {
         return carsDto;
     }
 
-    @Stateless
-    public static class UsersBean {
+    public void createCar(String licensePlate, String parkingSpot, Long userId) {
+        LOG.info("createCar");
 
-        private static final Logger LOG = Logger.getLogger(UsersBean.class.getName());
+        Car car = new Car();
+        car.setLicensePlate(licensePlate);
+        car.setParkingSpot(parkingSpot);
 
-        @PersistenceContext
-        EntityManager entityManager;
+        User user = entityManager.find(User.class, userId);
+        user.getCars().add(car);
+        car.setOwner(user);
 
-        public List<UserDto> findAllUsers() {
-            LOG.info("findAllUsers");
-            try {
-                TypedQuery<User> typedQuery = entityManager.createQuery("SELECT u FROM User u", User.class);
-                List<User> users = typedQuery.getResultList();
-                return copyUsersToDto(users);
-            } catch (Exception ex) {
-                throw new EJBException(ex);
-            }
+        entityManager.persist(car);
+    }
+
+    public CarDto findById(Long carId) {
+        LOG.info("findById");
+        Car car = entityManager.find(Car.class, carId);
+        return new CarDto(
+                car.getId(),
+                car.getLicensePlate(),
+                car.getParkingSpot(),
+                car.getOwner().getUsername());
+    }
+
+    public void updateCar(Long carId, String licensePlate, String parkingSpot, Long ownerId) {
+        LOG.info("updateCar");
+
+        if (carId == null) {
+            return;
         }
 
-        private List<UserDto> copyUsersToDto(List<User> users) {
-            List<UserDto> usersDto = new ArrayList<>();
-            for (User user : users) {
-                usersDto.add(new UserDto(
-                        user.getId(),
-                        user.getUsername(),
-                        user.getEmail()));
-            }
-            return usersDto;
+        User newOwner = entityManager.find(User.class, ownerId);
+        Car car = entityManager.find(Car.class, carId);
+        car.setLicensePlate(licensePlate);
+        car.setParkingSpot(parkingSpot);
+
+        if (!newOwner.equals(car.getOwner())) {
+            car.setOwner(newOwner);
+            newOwner.getCars().add(car);
+        }
+    }
+
+    public void deleteCarsByIds(Collection<Long> carIds) {
+        LOG.info("deleteCarsByIds");
+
+        for (Long carId : carIds) {
+            Car car = entityManager.find(Car.class, carId);
+            entityManager.remove(car);
         }
     }
 }
